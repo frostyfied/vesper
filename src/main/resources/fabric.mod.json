@@ -1,0 +1,38 @@
+{
+	"schemaVersion": 1,
+	"id": "vesper",
+	"version": "${version}",
+	"name": "Vesper",
+	"description": "An AI companion for Minecraft Java Edition powered by local LLMs via Ollama.",
+	"authors": [
+		"Vesper Team"
+	],
+	"contact": {
+		"homepage": "https://github.com/vesper-mc/vesper",
+		"sources": "https://github.com/vesper-mc/vesper"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/vesper/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"dev.vesper.Vesper"
+		],
+		"client": [
+			"dev.vesper.client.VesperClient"
+		]
+	},
+	"mixins": [
+		"vesper.mixins.json",
+		{
+			"config": "vesper.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.1",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
