@@ -1,5 +1,6 @@
 package dev.vesper;
 
+import com.google.gson.Gson;
 import dev.vesper.ai.chat.ConversationHistory;
 import dev.vesper.ai.chat.VesperChatHandler;
 import dev.vesper.ai.ollama.OllamaChatMessage;
@@ -12,11 +13,13 @@ import dev.vesper.ai.tools.ToolRegistry;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.VesperEntity;
+import dev.vesper.memory.MemoryManager;
 import dev.vesper.network.*;
 import dev.vesper.registry.ModCommands;
 import dev.vesper.registry.ModEntities;
 import dev.vesper.registry.ModItems;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
@@ -35,6 +38,7 @@ import java.util.List;
 public class Vesper implements ModInitializer {
 	public static final String MOD_ID = "vesper";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+	private static final Gson GSON = new Gson();
 
 	@Override
 	public void onInitialize() {
@@ -79,54 +83,68 @@ public class Vesper implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(SendDialoguePayload.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
 			context.server().execute(() -> {
-				Entity entity = player.serverLevel().getEntity(payload.entityId());
-				if (!(entity instanceof VesperEntity companion)) {
-					return;
-				}
-				if (!companion.isOwnedBy(player) && companion.isTame()) {
-					player.displayClientMessage(Component.literal("§c[Vesper] You are not the owner of this companion!"), false);
-					return;
-				}
+				try {
+					Entity entity = player.serverLevel().getEntity(payload.entityId());
+					if (!(entity instanceof VesperEntity companion)) {
+						return;
+					}
+					if (!companion.isOwnedBy(player) && companion.isTame()) {
+						player.displayClientMessage(Component.literal("§c[Vesper] You are not the owner of this companion!"), false);
+						return;
+					}
 
-				String rawText = payload.message();
-				if (rawText == null || rawText.isBlank()) {
-					return;
-				}
+					String rawText = payload.message();
+					if (rawText == null || rawText.isBlank()) {
+						return;
+					}
 
-				// Capture live perception context synchronously on the server thread
-				SensorySnapshot snapshot = PerceptionEngine.capture(companion, player);
-				VesperConfigData config = VesperConfig.get();
+					// Capture live perception and persistent multi-session memory
+					SensorySnapshot snapshot = PerceptionEngine.capture(companion, player);
+					VesperConfigData config = VesperConfig.get();
 
-				String effectiveSystemPrompt = config.systemPrompt + "\n\n" + PerceptionEngine.GROUNDING_RULES +
-					"\n\n### Current World Perception:\n" + snapshot.toPromptContext();
+					String memoryContext = MemoryManager.buildMemoryPromptContext(player, companion);
 
-				List<OllamaChatMessage> messages = new ArrayList<>();
-				messages.add(OllamaChatMessage.system(effectiveSystemPrompt));
-				messages.addAll(ConversationHistory.getRecentHistory());
-				messages.add(OllamaChatMessage.user(rawText));
+					String effectiveSystemPrompt = config.systemPrompt + "\n\n" + PerceptionEngine.GROUNDING_RULES +
+						"\n\n### Companion & World Memory:\n" + memoryContext +
+						"\n\n### Current World Perception:\n" + snapshot.toPromptContext();
 
-				// Query Ollama asynchronously with function calling tools enabled
-				OllamaClient client = new OllamaClient();
-				client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
-					ActionDispatcher.dispatch(player, companion, rawText, response, result -> {
+					List<OllamaChatMessage> messages = new ArrayList<>();
+					messages.add(OllamaChatMessage.system(effectiveSystemPrompt));
+					messages.addAll(MemoryManager.getRecentDialogueAsMessages(player, config.maxChatHistoryTurns * 2));
+					messages.add(OllamaChatMessage.user(rawText));
+
+					// Query Ollama asynchronously with function calling tools enabled
+					OllamaClient client = new OllamaClient();
+					client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
+						ActionDispatcher.dispatch(player, companion, rawText, response, result -> {
+							ServerPlayNetworking.send(player, new DialogueResponsePayload(
+								companion.getId(),
+								rawText,
+								result.spokenText() != null ? result.spokenText() : "",
+								result.toolFeedback() != null ? result.toolFeedback() : "",
+								false
+							));
+						});
+					}).exceptionally(ex -> {
 						ServerPlayNetworking.send(player, new DialogueResponsePayload(
 							companion.getId(),
 							rawText,
-							result.spokenText() != null ? result.spokenText() : "",
-							result.toolFeedback() != null ? result.toolFeedback() : "",
+							"Sorry, I encountered an error: " + ex.getMessage(),
+							"Error",
 							false
 						));
+						return null;
 					});
-				}).exceptionally(ex -> {
+				} catch (Exception ex) {
+					LOGGER.error("Error processing SendDialoguePayload", ex);
 					ServerPlayNetworking.send(player, new DialogueResponsePayload(
-						companion.getId(),
-						rawText,
-						"Sorry, I encountered an error: " + ex.getMessage(),
+						payload.entityId(),
+						payload.message(),
+						"Error: " + ex.getMessage(),
 						"Error",
 						false
 					));
-					return null;
-				});
+				}
 			});
 		});
 
@@ -164,9 +182,16 @@ public class Vesper implements ModInitializer {
 		ServerPlayNetworking.registerGlobalReceiver(RequestChatHistoryPayload.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
 			context.server().execute(() -> {
-				String historyJson = ConversationHistory.getRecentHistoryJson();
+				List<OllamaChatMessage> pastMessages = MemoryManager.getRecentDialogueAsMessages(player, 30);
+				String historyJson = GSON.toJson(pastMessages);
 				ServerPlayNetworking.send(player, new SyncChatHistoryPayload(payload.entityId(), historyJson));
 			});
+		});
+
+		// Graceful memory flush on server stop
+		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			LOGGER.info("Flushing Vesper memory repository before server shutdown...");
+			MemoryManager.shutdown();
 		});
 
 		ModEntities.register();

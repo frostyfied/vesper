@@ -10,6 +10,11 @@ import dev.vesper.ai.perception.SensorySnapshot;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.VesperEntity;
+import dev.vesper.memory.MemoryManager;
+import dev.vesper.memory.models.PlayerProfile;
+import dev.vesper.memory.models.WorldLandmark;
+import dev.vesper.memory.models.WorldMilestone;
+import dev.vesper.memory.world.VesperWorldData;
 import dev.vesper.network.OpenChatScreenPayload;
 import dev.vesper.network.OpenConfigScreenPayload;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -38,7 +43,7 @@ public class ModCommands {
 					if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
 						ServerPlayNetworking.send(player, new OpenConfigScreenPayload(VesperConfig.toJson(VesperConfig.get())));
 					} else {
-						ctx.getSource().sendSuccess(() -> Component.literal("§b[Vesper] Commands: /vesper [chat|config|models|status|snapshot|sense|clear|log|test <prompt>]"), false);
+						ctx.getSource().sendSuccess(() -> Component.literal("§b[Vesper] Commands: /vesper [chat|config|models|memory|status|snapshot|sense|clear|log|test <prompt>]"), false);
 					}
 					return 1;
 				})
@@ -77,9 +82,98 @@ public class ModCommands {
 				// /vesper snapshot / /vesper sense - inspects live sensory snapshot of immediate surroundings
 				.then(Commands.literal("snapshot").executes(ModCommands::runSnapshotCommand))
 				.then(Commands.literal("sense").executes(ModCommands::runSnapshotCommand))
-				// /vesper clear - clears short-term conversation history buffer
+				// /vesper memory - multi-tier memory management and inspection
+				.then(Commands.literal("memory")
+					.executes(ctx -> {
+						if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+							String worldKey = MemoryManager.getWorldKey(player.serverLevel());
+							PlayerProfile profile = MemoryManager.getProfile(player);
+							VesperWorldData worldData = VesperWorldData.get(player.serverLevel());
+							ctx.getSource().sendSuccess(() -> Component.literal(
+								"§b[Vesper Memory Status]\n" +
+								"§7World Key: §f" + worldKey + "\n" +
+								"§7Player: §f" + profile.getPlayerName() + " (" + profile.getRapportTier() + ", Rapport " + profile.getRapportScore() + "/100)\n" +
+								"§7Total Conversations: §f" + profile.getTotalConversations() + "\n" +
+								"§7Home Base: §f" + worldData.getHomeFormatted() + "\n" +
+								"§7Registered Landmarks: §f" + worldData.getLandmarks().size() + "\n" +
+								"§7World Milestones: §f" + worldData.getMilestones().size() + "\n" +
+								"§8Type '/vesper memory profile' or '/vesper memory facts' for details."
+							), false);
+						} else {
+							ctx.getSource().sendFailure(Component.literal("Memory command can only be executed by an in-game player."));
+						}
+						return 1;
+					})
+					.then(Commands.literal("profile").executes(ctx -> {
+						if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+							PlayerProfile p = MemoryManager.getProfile(player);
+							ctx.getSource().sendSuccess(() -> Component.literal(
+								"§b[Vesper Player Profile]\n" +
+								"§7Name: §f" + p.getPlayerName() + " (Nickname: " + p.getPreferredNickname() + ")\n" +
+								"§7Affinity: §f" + p.getRapportTier() + " (§e" + p.getRapportScore() + "/100§f)\n" +
+								"§7Known Facts: §f" + (p.getKnownFacts().isEmpty() ? "None recorded" : String.join(", ", p.getKnownFacts())) + "\n" +
+								"§7Preferences: §f" + (p.getPreferences().isEmpty() ? "None recorded" : p.getPreferences().toString())
+							), false);
+						}
+						return 1;
+					}))
+					.then(Commands.literal("facts").executes(ctx -> {
+						if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+							VesperWorldData data = VesperWorldData.get(player.serverLevel());
+							StringBuilder sb = new StringBuilder("§b[Vesper World Knowledge]\n");
+							sb.append("§7Home: §f").append(data.getHomeFormatted()).append("\n");
+							sb.append("§7Landmarks:\n");
+							if (data.getLandmarks().isEmpty()) {
+								sb.append(" §8- None registered\n");
+							} else {
+								for (WorldLandmark lm : data.getLandmarks().values()) {
+									sb.append(" §f- ").append(lm.toFormattedString()).append("\n");
+								}
+							}
+							sb.append("§7Milestones:\n");
+							if (data.getMilestones().isEmpty()) {
+								sb.append(" §8- None recorded\n");
+							} else {
+								for (WorldMilestone ms : data.getMilestones()) {
+									sb.append(" §f- ").append(ms.toFormattedString()).append("\n");
+								}
+							}
+							ctx.getSource().sendSuccess(() -> Component.literal(sb.toString().trim()), false);
+						}
+						return 1;
+					}))
+					.then(Commands.literal("sethome").executes(ctx -> {
+						if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+							VesperWorldData data = VesperWorldData.get(player.serverLevel());
+							String dim = player.serverLevel().dimension().location().toString();
+							int x = player.getBlockX();
+							int y = player.getBlockY();
+							int z = player.getBlockZ();
+							data.setHome(dim, x, y, z);
+							data.recordMilestone("Home Base Registered", "Player " + player.getName().getString() + " established home base at " + x + ", " + y + ", " + z);
+							ctx.getSource().sendSuccess(() -> Component.literal(
+								"§a[Vesper] Registered home base at X: " + x + ", Y: " + y + ", Z: " + z + " (" + dim + ")."
+							), false);
+						}
+						return 1;
+					}))
+					.then(Commands.literal("clear").executes(ctx -> {
+						if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+							String worldKey = MemoryManager.getWorldKey(player.serverLevel());
+							MemoryManager.getRepository().clearConversations(worldKey, player.getUUID());
+							ConversationHistory.clear();
+							ctx.getSource().sendSuccess(() -> Component.literal("§a[Vesper] Cleared conversation history for player " + player.getName().getString() + "."), false);
+						}
+						return 1;
+					}))
+				)
+				// /vesper clear - clears short-term and persistent conversation memory
 				.then(Commands.literal("clear").executes(ctx -> {
 					ConversationHistory.clear();
+					if (ctx.getSource().getEntity() instanceof ServerPlayer player) {
+						String worldKey = MemoryManager.getWorldKey(player.serverLevel());
+						MemoryManager.getRepository().clearConversations(worldKey, player.getUUID());
+					}
 					ctx.getSource().sendSuccess(() -> Component.literal("§a[Vesper] Conversation memory cleared. Starting a fresh dialogue."), false);
 					return 1;
 				}))
@@ -132,20 +226,26 @@ public class ModCommands {
 							source.sendSuccess(() -> Component.literal("§7[You -> Vesper]: §f" + prompt), false);
 							source.sendSuccess(() -> Component.literal("§b[Vesper is thinking...]"), false);
 
-							// Include perception context if executed by an in-world player
+							VesperEntity companion = source.getEntity() instanceof ServerPlayer p ? findNearbyCompanion(p, 32.0) : null;
+
+							// Include perception and multi-session memory context if executed by an in-world player
 							String effectiveSystemPrompt = config.systemPrompt + "\n\n" + PerceptionEngine.GROUNDING_RULES;
+							List<OllamaChatMessage> recentDialogue = new ArrayList<>();
 							if (source.getEntity() instanceof ServerPlayer player) {
 								SensorySnapshot snapshot = captureSnapshotFor(player);
-								effectiveSystemPrompt += "\n\n### Current World Perception:\n" + snapshot.toPromptContext();
+								String memoryContext = MemoryManager.buildMemoryPromptContext(player, companion);
+								effectiveSystemPrompt += "\n\n### Companion & World Memory:\n" + memoryContext +
+									"\n\n### Current World Perception:\n" + snapshot.toPromptContext();
+								recentDialogue.addAll(MemoryManager.getRecentDialogueAsMessages(player, config.maxChatHistoryTurns * 2));
+							} else {
+								recentDialogue.addAll(ConversationHistory.getRecentHistory());
 							}
 
 							// Assemble message sequence: System -> Sliding History -> New User Prompt
 							List<OllamaChatMessage> messages = new ArrayList<>();
 							messages.add(OllamaChatMessage.system(effectiveSystemPrompt));
-							messages.addAll(ConversationHistory.getRecentHistory());
+							messages.addAll(recentDialogue);
 							messages.add(OllamaChatMessage.user(prompt));
-
-							VesperEntity companion = source.getEntity() instanceof ServerPlayer p ? findNearbyCompanion(p, 32.0) : null;
 
 							OllamaClient client = new OllamaClient();
 							client.chat(messages, dev.vesper.ai.tools.ToolRegistry.getToolDefinitions()).thenAccept(response -> {

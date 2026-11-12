@@ -5,6 +5,7 @@ import dev.vesper.ai.chat.ConversationHistory;
 import dev.vesper.ai.ollama.OllamaChatResponse;
 import dev.vesper.ai.ollama.OllamaToolCall;
 import dev.vesper.entity.VesperEntity;
+import dev.vesper.memory.MemoryManager;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -103,8 +104,9 @@ public class ActionDispatcher {
 				);
 			}
 
-			// 4. Record turn into conversation history and chat log
+			// 4. Record turn into Tier 3 persistent memory, player profile, and chat log
 			if (spokenText != null) {
+				MemoryManager.recordTurn(player, companion, userPrompt, spokenText, feedbackBuilder.toString());
 				ConversationHistory.recordTurn(player.getName().getString(), userPrompt, spokenText);
 			}
 

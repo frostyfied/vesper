@@ -39,6 +39,13 @@ public class VesperEntity extends TamableAnimal {
 
 	private VesperFollowOwnerGoal followOwnerGoal;
 
+	// Tier 1 Real-time State & Personality
+	private String personality = "Supportive, curious, and loyal companion";
+	private String mood = "Happy";
+	private int rapport = 50;
+	private int interactionCount = 0;
+	private String customNickname = "";
+
 	public VesperEntity(EntityType<? extends TamableAnimal> entityType, Level level) {
 		super(entityType, level);
 		this.getNavigation().setCanFloat(true);
@@ -169,6 +176,11 @@ public class VesperEntity extends TamableAnimal {
 	public void addAdditionalSaveData(CompoundTag tag) {
 		super.addAdditionalSaveData(tag);
 		tag.putBoolean("IsOrderedToSit", this.isOrderedToSit());
+		tag.putString("Personality", this.personality);
+		tag.putString("Mood", this.mood);
+		tag.putInt("Rapport", this.rapport);
+		tag.putInt("InteractionCount", this.interactionCount);
+		tag.putString("CustomNickname", this.customNickname);
 	}
 
 	@Override
@@ -177,6 +189,60 @@ public class VesperEntity extends TamableAnimal {
 		if (tag.contains("IsOrderedToSit")) {
 			this.setOrderedToSit(tag.getBoolean("IsOrderedToSit"));
 		}
+		if (tag.contains("Personality")) this.personality = tag.getString("Personality");
+		if (tag.contains("Mood")) this.mood = tag.getString("Mood");
+		if (tag.contains("Rapport")) this.rapport = tag.getInt("Rapport");
+		if (tag.contains("InteractionCount")) this.interactionCount = tag.getInt("InteractionCount");
+		if (tag.contains("CustomNickname")) this.customNickname = tag.getString("CustomNickname");
+	}
+
+	public String getMood() {
+		return mood;
+	}
+
+	public void setMood(String mood) {
+		this.mood = mood;
+	}
+
+	public int getRapport() {
+		return Math.clamp(rapport, 0, 100);
+	}
+
+	public void setRapport(int rapport) {
+		this.rapport = Math.clamp(rapport, 0, 100);
+	}
+
+	public String getRapportTier() {
+		int r = getRapport();
+		if (r >= 85) return "Devoted";
+		if (r >= 70) return "Trusted";
+		if (r >= 45) return "Friendly";
+		if (r >= 25) return "Cautious";
+		return "Wary";
+	}
+
+	public int getInteractionCount() {
+		return interactionCount;
+	}
+
+	public void incrementInteractionCount() {
+		this.interactionCount++;
+	}
+
+	public String getPersonality() {
+		return personality;
+	}
+
+	public void setPersonality(String personality) {
+		this.personality = personality;
+	}
+
+	public String getCustomNickname() {
+		return customNickname;
+	}
+
+	public void setCustomNickname(String customNickname) {
+		this.customNickname = customNickname;
 	}
 
 	@Override

@@ -1,5 +1,6 @@
 package dev.vesper.ai.chat;
 
+import dev.vesper.Vesper;
 import dev.vesper.ai.ollama.OllamaChatMessage;
 import dev.vesper.ai.ollama.OllamaClient;
 import dev.vesper.ai.perception.PerceptionEngine;
@@ -9,6 +10,7 @@ import dev.vesper.ai.tools.ToolRegistry;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.VesperEntity;
+import dev.vesper.memory.MemoryManager;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -26,54 +28,62 @@ public class VesperChatHandler {
 
 	public static void register() {
 		ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
-			VesperConfigData config = VesperConfig.get();
-			if (!config.enableChatListening || config.chatCommandFallbackOnly) {
-				return;
-			}
-
-			String rawText = message.signedContent();
-			if (rawText == null || rawText.isBlank()) {
-				return;
-			}
-
-			// Find companion associated with this player
-			VesperEntity companion = findCompanion(sender);
-
-			// Check hearing range if companion exists
-			if (companion != null && config.hearingRange > 0) {
-				double dist = companion.distanceTo(sender);
-				if (dist > config.hearingRange) {
-					return; // Player is too far away for companion to hear
+			try {
+				VesperConfigData config = VesperConfig.get();
+				if (!config.enableChatListening || config.chatCommandFallbackOnly) {
+					return;
 				}
+
+				String rawText = message.signedContent();
+				if (rawText == null || rawText.isBlank()) {
+					return;
+				}
+
+				// Find companion associated with this player
+				VesperEntity companion = findCompanion(sender);
+
+				// Check hearing range if companion exists
+				if (companion != null && config.hearingRange > 0) {
+					double dist = companion.distanceTo(sender);
+					if (dist > config.hearingRange) {
+						return; // Player is too far away for companion to hear
+					}
+				}
+
+				// Notify player that Vesper is processing
+				sender.displayClientMessage(Component.literal("§b[Vesper is thinking...]"), false);
+
+				// Capture live perception and persistent memory context
+				SensorySnapshot snapshot = companion != null
+					? PerceptionEngine.capture(companion, sender)
+					: PerceptionEngine.captureFromPlayer(sender);
+
+				String memoryContext = MemoryManager.buildMemoryPromptContext(sender, companion);
+
+				String effectiveSystemPrompt = config.systemPrompt + "\n\n" + PerceptionEngine.GROUNDING_RULES +
+					"\n\n### Companion & World Memory:\n" + memoryContext +
+					"\n\n### Current World Perception:\n" + snapshot.toPromptContext();
+
+				List<OllamaChatMessage> messages = new ArrayList<>();
+				messages.add(OllamaChatMessage.system(effectiveSystemPrompt));
+				messages.addAll(MemoryManager.getRecentDialogueAsMessages(sender, config.maxChatHistoryTurns * 2));
+				messages.add(OllamaChatMessage.user(rawText));
+
+				// Asynchronous query to Ollama with tools enabled
+				OllamaClient client = new OllamaClient();
+				client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
+					ActionDispatcher.dispatch(sender, companion, rawText, response);
+				}).exceptionally(ex -> {
+					sender.displayClientMessage(
+						Component.literal("§c[Vesper Error]: " + ex.getMessage()),
+						false
+					);
+					return null;
+				});
+			} catch (Exception ex) {
+				Vesper.LOGGER.error("Error processing ambient chat in VesperChatHandler", ex);
+				sender.displayClientMessage(Component.literal("§c[Vesper Error]: " + ex.getMessage()), false);
 			}
-
-			// Notify player that Vesper is processing
-			sender.displayClientMessage(Component.literal("§b[Vesper is thinking...]"), false);
-
-			// Capture live perception synchronously on the server thread
-			SensorySnapshot snapshot = companion != null
-				? PerceptionEngine.capture(companion, sender)
-				: PerceptionEngine.captureFromPlayer(sender);
-
-			String effectiveSystemPrompt = config.systemPrompt + "\n\n" + PerceptionEngine.GROUNDING_RULES +
-				"\n\n### Current World Perception:\n" + snapshot.toPromptContext();
-
-			List<OllamaChatMessage> messages = new ArrayList<>();
-			messages.add(OllamaChatMessage.system(effectiveSystemPrompt));
-			messages.addAll(ConversationHistory.getRecentHistory());
-			messages.add(OllamaChatMessage.user(rawText));
-
-			// Asynchronous query to Ollama with tools enabled
-			OllamaClient client = new OllamaClient();
-			client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
-				ActionDispatcher.dispatch(sender, companion, rawText, response);
-			}).exceptionally(ex -> {
-				sender.displayClientMessage(
-					Component.literal("§c[Vesper Error]: " + ex.getMessage()),
-					false
-				);
-				return null;
-			});
 		});
 	}
 
