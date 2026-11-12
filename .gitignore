@@ -38,3 +38,9 @@ hs_err_*.log
 replay_*.log
 *.hprof
 *.jfr
+
+deploy.ps1
+PLANS.md
+ARCHITECTURE.md
+DECISIONS.md
+AI_INSTRUCTIONS.md
