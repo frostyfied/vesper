@@ -26,6 +26,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -98,6 +99,8 @@ public class Vesper implements ModInitializer {
 						return;
 					}
 
+					companion.setThinking(true);
+
 					// Capture live perception and persistent multi-session memory
 					SensorySnapshot snapshot = PerceptionEngine.capture(companion, player);
 					VesperConfigData config = VesperConfig.get();
@@ -116,6 +119,7 @@ public class Vesper implements ModInitializer {
 					// Query Ollama asynchronously with function calling tools enabled
 					OllamaClient client = new OllamaClient();
 					client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
+						context.server().execute(() -> companion.setThinking(false));
 						ActionDispatcher.dispatch(player, companion, rawText, response, result -> {
 							ServerPlayNetworking.send(player, new DialogueResponsePayload(
 								companion.getId(),
@@ -126,6 +130,7 @@ public class Vesper implements ModInitializer {
 							));
 						});
 					}).exceptionally(ex -> {
+						context.server().execute(() -> companion.setThinking(false));
 						ServerPlayNetworking.send(player, new DialogueResponsePayload(
 							companion.getId(),
 							rawText,
@@ -161,6 +166,39 @@ public class Vesper implements ModInitializer {
 				}
 
 				String action = payload.action();
+				if ("cycle_model".equalsIgnoreCase(action)) {
+					String current = companion.getModelType();
+					String next;
+					String displayName;
+					SoundEvent sound;
+
+					if ("astromech".equalsIgnoreCase(current)) {
+						next = "transformer";
+						displayName = "Rollermech Transformer";
+						sound = SoundEvents.PISTON_EXTEND;
+					} else if ("transformer".equalsIgnoreCase(current)) {
+						next = "sprite";
+						displayName = "Celestial Sprite";
+						sound = SoundEvents.AMETHYST_BLOCK_CHIME;
+					} else {
+						next = "astromech";
+						displayName = "Astromech Droid";
+						sound = SoundEvents.NOTE_BLOCK_CHIME.value();
+					}
+
+					companion.setModelType(next);
+					VesperConfigData cfg = VesperConfig.get();
+					cfg.companionModel = next;
+					VesperConfig.set(cfg);
+
+					companion.level().playSound(null, companion.blockPosition(), sound, SoundSource.NEUTRAL, 0.7F, 1.4F);
+					player.displayClientMessage(
+						Component.literal("§a[Vesper] Chassis switched to: §f" + displayName),
+						true
+					);
+					return;
+				}
+
 				if ("toggle_sit".equalsIgnoreCase(action)) {
 					boolean newSitState = !companion.isOrderedToSit();
 					companion.setOrderedToSit(newSitState);

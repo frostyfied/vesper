@@ -52,6 +52,9 @@ public class VesperChatHandler {
 
 				// Notify player that Vesper is processing
 				sender.displayClientMessage(Component.literal("§b[Vesper is thinking...]"), false);
+				if (companion != null) {
+					companion.setThinking(true);
+				}
 
 				// Capture live perception and persistent memory context
 				SensorySnapshot snapshot = companion != null
@@ -72,8 +75,14 @@ public class VesperChatHandler {
 				// Asynchronous query to Ollama with tools enabled
 				OllamaClient client = new OllamaClient();
 				client.chat(messages, ToolRegistry.getToolDefinitions()).thenAccept(response -> {
+					if (companion != null && sender.getServer() != null) {
+						sender.getServer().execute(() -> companion.setThinking(false));
+					}
 					ActionDispatcher.dispatch(sender, companion, rawText, response);
 				}).exceptionally(ex -> {
+					if (companion != null && sender.getServer() != null) {
+						sender.getServer().execute(() -> companion.setThinking(false));
+					}
 					sender.displayClientMessage(
 						Component.literal("§c[Vesper Error]: " + ex.getMessage()),
 						false

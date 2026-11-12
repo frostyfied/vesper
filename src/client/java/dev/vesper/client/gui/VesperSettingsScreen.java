@@ -25,10 +25,11 @@ import java.util.List;
 public class VesperSettingsScreen extends Screen {
 
 	public enum Tab {
-		CHAT("Chat & Triggers"),
+		CHAT("Chat"),
 		AI("AI Engine"),
 		LOCOMOTION("Locomotion"),
-		PERCEPTION("Perception");
+		PERCEPTION("Perception"),
+		APPEARANCE("Appearance");
 
 		final String title;
 		Tab(String title) {
@@ -75,6 +76,9 @@ public class VesperSettingsScreen extends Screen {
 	private EditBox poiScanBox;
 	private EditBox maxPoisBox;
 
+	// Appearance Tab Widgets
+	private Button modelSelectBtn;
+
 	public VesperSettingsScreen(Screen parent, VesperConfigData initialData) {
 		super(Component.literal("Vesper Settings & Customization"));
 		this.parent = parent;
@@ -84,8 +88,8 @@ public class VesperSettingsScreen extends Screen {
 	@Override
 	protected void init() {
 		// 1. Top Navigation Bar (Tabs)
-		int tabWidth = 90;
-		int tabSpacing = 6;
+		int tabWidth = 80;
+		int tabSpacing = 5;
 		Tab[] tabs = Tab.values();
 		int totalTabsWidth = tabs.length * tabWidth + (tabs.length - 1) * tabSpacing;
 		int startX = (this.width - totalTabsWidth) / 2;
@@ -327,6 +331,33 @@ public class VesperSettingsScreen extends Screen {
 				this.maxPoisBox.setTooltip(Tooltip.create(Component.literal("Maximum number of nearest points of interest included in the sensory prompt snapshot.")));
 				this.addTabWidget(this.maxPoisBox);
 			}
+
+			case APPEARANCE -> {
+				int y = 56;
+				int widgetW = 230;
+				int widgetX = centerX - 115;
+
+				this.modelSelectBtn = Button.builder(
+					Component.literal(getModelDisplayName(this.config.companionModel)),
+					b -> {
+						String next;
+						String cur = this.config.companionModel;
+						if ("astromech".equalsIgnoreCase(cur)) {
+							next = "transformer";
+						} else if ("transformer".equalsIgnoreCase(cur)) {
+							next = "sprite";
+						} else {
+							next = "astromech";
+						}
+						this.config.companionModel = next;
+						b.setMessage(Component.literal(getModelDisplayName(next)));
+					}
+				)
+				.bounds(widgetX, y, widgetW, 20)
+				.tooltip(Tooltip.create(Component.literal("Click to cycle companion chassis: Astromech Droid, Rollermech Transformer, or Celestial Sprite.")))
+				.build();
+				this.addTabWidget(this.modelSelectBtn);
+			}
 		}
 	}
 
@@ -427,6 +458,7 @@ public class VesperSettingsScreen extends Screen {
 		this.config.maxEntitiesReported = def.maxEntitiesReported;
 		this.config.poiScanRadius = def.poiScanRadius;
 		this.config.maxPoisReported = def.maxPoisReported;
+		this.config.companionModel = def.companionModel;
 
 		this.rebuildWidgets();
 	}
@@ -507,7 +539,45 @@ public class VesperSettingsScreen extends Screen {
 				y += 28;
 				graphics.drawString(this.font, "Max POIs in Snapshot", labelX, y, 0xFFFFFF);
 			}
+			case APPEARANCE -> {
+				int y = 92;
+				String model = this.config.companionModel;
+				if ("transformer".equalsIgnoreCase(model)) {
+					graphics.drawCenteredString(this.font, "§b[Rollermech Transformer Droid]", centerX, y, 0xFFFFFF);
+					y += 18;
+					graphics.drawCenteredString(this.font, "§7Deploys as a rolling armored cyber-ball when running.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Unfolds into an upright combat walker after resting for 2s.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Equipped with dual forearm cannons and carbon armor shells.", centerX, y, 0xCCCCCC);
+				} else if ("sprite".equalsIgnoreCase(model)) {
+					graphics.drawCenteredString(this.font, "§d[Celestial Sprite Familiar]", centerX, y, 0xFFFFFF);
+					y += 18;
+					graphics.drawCenteredString(this.font, "§7Ethereal starlight familiar hovering in crystalline levitation.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Flutters solar wings, orbits satellite crystals, and trails star ribbons.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Darts like a comet in flight and curls into a starlight cocoon in standby.", centerX, y, 0xCCCCCC);
+				} else {
+					graphics.drawCenteredString(this.font, "§e[Astromech Droid]", centerX, y, 0xFFFFFF);
+					y += 18;
+					graphics.drawCenteredString(this.font, "§7Classic astromech companion inspired by R2-D2.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Features rotating dome head, optical eye lens, and tripod drive.", centerX, y, 0xCCCCCC);
+					y += 14;
+					graphics.drawCenteredString(this.font, "§7Authentic chimes, beeps, chirps, and low-power standby mode.", centerX, y, 0xCCCCCC);
+				}
+			}
 		}
+	}
+
+	private static String getModelDisplayName(String model) {
+		if ("transformer".equalsIgnoreCase(model)) {
+			return "Model: Rollermech Transformer";
+		} else if ("sprite".equalsIgnoreCase(model)) {
+			return "Model: Celestial Sprite";
+		}
+		return "Model: Astromech Droid";
 	}
 }
 

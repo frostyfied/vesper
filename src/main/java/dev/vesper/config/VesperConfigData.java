@@ -12,7 +12,7 @@ public class VesperConfigData {
 	public double temperature = 0.7;
 	public int requestTimeoutSeconds = 30;
 	public int maxTokens = 512;
-	public String systemPrompt = "You are Vesper, a loyal and intelligent companion in Minecraft. You speak concisely, supportively, and naturally. You are aware of your surroundings, follow your owner, and assist them during their adventures.";
+	public String systemPrompt = "You are Vesper, a loyal and intelligent astromech droid companion in Minecraft. You speak concisely, supportively, and naturally, occasionally adding subtle sound expressions (*beep*, *chirp*, *whistle*). You are aware of your surroundings, follow your owner, and assist them during their adventures.";
 
 	// Chat & Ambient Triggers
 	public boolean enableChatListening = true;
@@ -29,6 +29,9 @@ public class VesperConfigData {
 	public float teleportDistance = 24.0f;
 	public double maxHealth = 20.0;
 	public float fallDamageBuffer = 4.0f;
+
+	// Appearance & Model Selection
+	public String companionModel = "astromech"; // "astromech" or "transformer"
 
 	// World Perception
 	public double entityScanRadius = 16.0;

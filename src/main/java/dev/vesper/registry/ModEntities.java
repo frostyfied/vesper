@@ -17,8 +17,8 @@ public class ModEntities {
 		BuiltInRegistries.ENTITY_TYPE,
 		Vesper.id("vesper"),
 		EntityType.Builder.of(VesperEntity::new, MobCategory.CREATURE)
-			.sized(0.6f, 1.8f)
-			.eyeHeight(1.6f)
+			.sized(0.5f, 1.15f)
+			.eyeHeight(0.95f)
 			.build("vesper")
 	);
 

@@ -6,6 +6,8 @@ import dev.vesper.client.gui.VesperSettingsScreen;
 import dev.vesper.client.render.VesperModel;
 import dev.vesper.client.render.VesperModelLayers;
 import dev.vesper.client.render.VesperRenderer;
+import dev.vesper.client.render.VesperSpriteModel;
+import dev.vesper.client.render.VesperTransformerModel;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.VesperEntity;
@@ -39,6 +41,8 @@ public class VesperClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		EntityModelLayerRegistry.registerModelLayer(VesperModelLayers.VESPER, VesperModel::createBodyLayer);
+		EntityModelLayerRegistry.registerModelLayer(VesperModelLayers.TRANSFORMER, VesperTransformerModel::createBodyLayer);
+		EntityModelLayerRegistry.registerModelLayer(VesperModelLayers.SPRITE, VesperSpriteModel::createBodyLayer);
 		EntityRendererRegistry.register(ModEntities.VESPER, VesperRenderer::new);
 
 		// Register dedicated conversation keybind (Default: V key)

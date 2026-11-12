@@ -40,11 +40,13 @@ public class VesperChatScreen extends Screen {
 	private float distanceMeters = -1.0f;
 	private boolean isThinking = false;
 	private boolean historyRequested = false;
+	private String modelType = "astromech";
 
 	private ChatListWidget chatWidget;
 	private EditBox inputBox;
 	private Button sendButton;
 	private Button toggleSitButton;
+	private Button toggleModelButton;
 	private Button settingsButton;
 	private Button closeButton;
 
@@ -55,6 +57,7 @@ public class VesperChatScreen extends Screen {
 		this.health = companion.getHealth();
 		this.maxHealth = companion.getMaxHealth();
 		this.isSitting = companion.isOrderedToSit();
+		this.modelType = companion.getModelType();
 		if (Minecraft.getInstance().player != null) {
 			this.distanceMeters = Minecraft.getInstance().player.distanceTo(companion);
 		}
@@ -70,6 +73,7 @@ public class VesperChatScreen extends Screen {
 				this.health = v.getHealth();
 				this.maxHealth = v.getMaxHealth();
 				this.isSitting = v.isOrderedToSit();
+				this.modelType = v.getModelType();
 				if (Minecraft.getInstance().player != null) {
 					this.distanceMeters = Minecraft.getInstance().player.distanceTo(v);
 				}
@@ -89,6 +93,15 @@ public class VesperChatScreen extends Screen {
 		int modalHeight = Math.min(320, this.height - 24);
 		int left = (this.width - modalWidth) / 2;
 		int top = (this.height - modalHeight) / 2;
+
+		// Header button: Cycle Model Chassis
+		this.toggleModelButton = Button.builder(
+			Component.literal(getChassisButtonLabel(this.modelType)),
+			b -> this.cycleModel()
+		).bounds(left + modalWidth - 275, top + 8, 80, 20)
+		 .tooltip(Tooltip.create(Component.literal("Switch companion chassis: Astromech Droid, Rollermech Transformer, or Celestial Sprite.")))
+		 .build();
+		this.addRenderableWidget(this.toggleModelButton);
 
 		// Header button: Toggle Sit / Follow
 		this.toggleSitButton = Button.builder(
@@ -240,6 +253,28 @@ public class VesperChatScreen extends Screen {
 			this.toggleSitButton.setMessage(Component.literal(this.isSitting ? "Order Follow" : "Order Sit"));
 		}
 		ClientPlayNetworking.send(new CompanionActionPayload(this.companionId, "toggle_sit"));
+	}
+
+	private void cycleModel() {
+		String next;
+		if ("astromech".equalsIgnoreCase(this.modelType)) {
+			next = "transformer";
+		} else if ("transformer".equalsIgnoreCase(this.modelType)) {
+			next = "sprite";
+		} else {
+			next = "astromech";
+		}
+		this.modelType = next;
+		if (this.toggleModelButton != null) {
+			this.toggleModelButton.setMessage(Component.literal(getChassisButtonLabel(this.modelType)));
+		}
+		ClientPlayNetworking.send(new CompanionActionPayload(this.companionId, "cycle_model"));
+	}
+
+	private static String getChassisButtonLabel(String model) {
+		if ("transformer".equalsIgnoreCase(model)) return "Chassis: Mech";
+		if ("sprite".equalsIgnoreCase(model)) return "Chassis: Sprite";
+		return "Chassis: Droid";
 	}
 
 	private void openSettings() {

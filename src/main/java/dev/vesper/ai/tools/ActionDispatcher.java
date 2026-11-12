@@ -46,6 +46,10 @@ public class ActionDispatcher {
 
 		MinecraftServer server = player.server;
 		server.execute(() -> {
+			if (companion != null) {
+				companion.setThinking(false);
+			}
+
 			String spokenText = null;
 			StringBuilder feedbackBuilder = new StringBuilder();
 			boolean executedAction = false;
