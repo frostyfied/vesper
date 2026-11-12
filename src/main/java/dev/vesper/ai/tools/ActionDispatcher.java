@@ -1,0 +1,117 @@
+package dev.vesper.ai.tools;
+
+import dev.vesper.Vesper;
+import dev.vesper.ai.chat.ConversationHistory;
+import dev.vesper.ai.ollama.OllamaChatResponse;
+import dev.vesper.ai.ollama.OllamaToolCall;
+import dev.vesper.entity.VesperEntity;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * Server-authoritative action dispatcher.
+ * Safely executes LLM tool calls and speech actions on the Minecraft server tick thread.
+ */
+public class ActionDispatcher {
+
+	public record DispatchResult(String spokenText, String toolFeedback, boolean executedAction) {}
+
+	/**
+	 * Dispatches an Ollama response (tool calls and/or dialogue content) on the main server thread.
+	 */
+	public static void dispatch(ServerPlayer player, VesperEntity companion, String userPrompt, OllamaChatResponse response) {
+		dispatch(player, companion, userPrompt, response, null);
+	}
+
+	/**
+	 * Dispatches an Ollama response and invokes a callback upon completion on the server thread.
+	 */
+	public static void dispatch(
+		ServerPlayer player,
+		VesperEntity companion,
+		String userPrompt,
+		OllamaChatResponse response,
+		@Nullable Consumer<DispatchResult> onComplete
+	) {
+		if (player == null || player.server == null) {
+			return;
+		}
+
+		MinecraftServer server = player.server;
+		server.execute(() -> {
+			String spokenText = null;
+			StringBuilder feedbackBuilder = new StringBuilder();
+			boolean executedAction = false;
+
+			// 1. Process Tool Calls if returned by the LLM
+			if (response.message() != null && response.message().hasToolCalls()) {
+				List<OllamaToolCall> calls = response.message().toolCalls();
+				for (OllamaToolCall call : calls) {
+					if (call.function() == null) continue;
+
+					String toolName = call.function().name();
+					Map<String, Object> args = call.function().getArgumentsMap();
+
+					VesperTool tool = ToolRegistry.get(toolName);
+					if (tool != null) {
+						TaskExecutionContext context = TaskExecutionContext.of(player, companion, args);
+						ToolExecutionResult result = tool.execute(context);
+						executedAction = true;
+
+						if (!feedbackBuilder.isEmpty()) {
+							feedbackBuilder.append("; ");
+						}
+						feedbackBuilder.append(result.feedbackMessage());
+
+						Vesper.LOGGER.info("Executed companion tool '{}': {}", toolName, result.feedbackMessage());
+
+						if (toolName.equalsIgnoreCase("speak_message")) {
+							spokenText = result.feedbackMessage();
+						}
+					} else {
+						Vesper.LOGGER.warn("Unrecognized companion tool call: {}", toolName);
+					}
+				}
+			}
+
+			// 2. Process Raw Content if present
+			String rawContent = response.getContent();
+			if (rawContent != null && !rawContent.isBlank()) {
+				spokenText = rawContent;
+				server.getPlayerList().broadcastSystemMessage(
+					Component.literal("§a[Vesper]: §f" + rawContent),
+					false
+				);
+			}
+
+			// 3. Fallback verbal confirmation if an action occurred without explicit speech
+			if (spokenText == null && executedAction) {
+				if (companion != null && companion.isOrderedToSit()) {
+					spokenText = "I'll wait right here for you.";
+				} else {
+					spokenText = "Right behind you!";
+				}
+				server.getPlayerList().broadcastSystemMessage(
+					Component.literal("§a[Vesper]: §f" + spokenText),
+					false
+				);
+			}
+
+			// 4. Record turn into conversation history and chat log
+			if (spokenText != null) {
+				ConversationHistory.recordTurn(player.getName().getString(), userPrompt, spokenText);
+			}
+
+			// 5. Notify completion callback if registered
+			if (onComplete != null) {
+				onComplete.accept(new DispatchResult(spokenText, feedbackBuilder.toString(), executedAction));
+			}
+		});
+	}
+}

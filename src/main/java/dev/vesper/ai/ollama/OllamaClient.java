@@ -101,16 +101,30 @@ public class OllamaClient {
 	 * Sends conversation turns to Ollama asynchronously.
 	 */
 	public CompletableFuture<OllamaChatResponse> chat(List<OllamaChatMessage> messages) {
+		return chat(messages, null);
+	}
+
+	/**
+	 * Sends conversation turns and available tools to Ollama asynchronously.
+	 */
+	public CompletableFuture<OllamaChatResponse> chat(List<OllamaChatMessage> messages, java.util.List<java.util.Map<String, Object>> tools) {
 		VesperConfigData config = VesperConfig.get();
-		return chat(config.model, messages, config.temperature, config.maxTokens);
+		return chat(config.model, messages, config.temperature, config.maxTokens, tools);
 	}
 
 	/**
 	 * Sends conversation turns to a specific model with custom parameters.
 	 */
 	public CompletableFuture<OllamaChatResponse> chat(String model, List<OllamaChatMessage> messages, double temperature, int maxTokens) {
+		return chat(model, messages, temperature, maxTokens, null);
+	}
+
+	/**
+	 * Sends conversation turns and tool calling schema to a specific model with custom parameters.
+	 */
+	public CompletableFuture<OllamaChatResponse> chat(String model, List<OllamaChatMessage> messages, double temperature, int maxTokens, java.util.List<java.util.Map<String, Object>> tools) {
 		URI uri = URI.create(baseUrl + "/api/chat");
-		OllamaChatRequest payload = OllamaChatRequest.of(model, messages, temperature, maxTokens);
+		OllamaChatRequest payload = OllamaChatRequest.of(model, messages, temperature, maxTokens, tools);
 		String jsonBody = GSON.toJson(payload);
 
 		HttpRequest request = HttpRequest.newBuilder()

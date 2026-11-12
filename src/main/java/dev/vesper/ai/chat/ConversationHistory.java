@@ -1,5 +1,6 @@
 package dev.vesper.ai.chat;
 
+import com.google.gson.Gson;
 import dev.vesper.Vesper;
 import dev.vesper.ai.ollama.OllamaChatMessage;
 import net.fabricmc.loader.api.FabricLoader;
@@ -32,6 +33,13 @@ public class ConversationHistory {
 	 */
 	public static synchronized List<OllamaChatMessage> getRecentHistory() {
 		return new ArrayList<>(history);
+	}
+
+	/**
+	 * Returns recent conversation messages serialized to JSON format for network synchronization.
+	 */
+	public static synchronized String getRecentHistoryJson() {
+		return new Gson().toJson(history);
 	}
 
 	/**

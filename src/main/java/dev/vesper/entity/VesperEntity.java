@@ -3,9 +3,12 @@ package dev.vesper.entity;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.ai.VesperFollowOwnerGoal;
+import dev.vesper.network.OpenChatScreenPayload;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -107,12 +110,20 @@ public class VesperEntity extends TamableAnimal {
 				this.setOrderedToSit(false);
 				this.level().broadcastEntityEvent(this, (byte) 7); // Heart particles
 				this.level().playSound(null, this.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.NEUTRAL, 0.7F, 1.2F);
-				player.displayClientMessage(Component.literal("§aVesper is now following you! Right-click to toggle sit or follow."), true);
+				player.displayClientMessage(Component.literal("§aVesper is now following you! Right-click to toggle sit, Shift+Right-click or press 'V' to converse."), false);
 				return InteractionResult.SUCCESS;
 			}
 
 			// Ownership check: only owner can command Vesper
 			if (this.isOwnedBy(player)) {
+				// Shift + Right-click opens the dedicated conversation GUI
+				if (player.isShiftKeyDown()) {
+					if (player instanceof ServerPlayer serverPlayer) {
+						ServerPlayNetworking.send(serverPlayer, new OpenChatScreenPayload(this.getId()));
+					}
+					return InteractionResult.SUCCESS;
+				}
+
 				boolean newSitState = !this.isOrderedToSit();
 				this.setOrderedToSit(newSitState);
 				this.jumping = false;

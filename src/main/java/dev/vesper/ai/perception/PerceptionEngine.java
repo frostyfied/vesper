@@ -26,6 +26,16 @@ import java.util.*;
  */
 public class PerceptionEngine {
 
+	public static final String GROUNDING_RULES = """
+		CRITICAL BEHAVIORAL INSTRUCTIONS:
+		1. STRICT GROUNDING: You MUST base all statements about the world, entities, items, and structures STRICTLY on the ### Current World Perception data below.
+		2. NO HALLUCINATIONS: If an entity, mob, block, structure, or cave is NOT explicitly listed in your perception data, it DOES NOT EXIST to you. NEVER invent or hallucinate monsters, caves, structures, distances, or items.
+		3. ADMIT UNKNOWN: If asked about something not in your perception data (e.g. caves, distant structures), plainly state that you cannot see or detect it from where you are standing.
+		4. COORDINATES & ORIENTATION: Use the exact X, Y, Z coordinates and facing direction provided in your perception when asked for location, direction, or coordinates.
+		5. COMPANION ACTIONS & TOOLS: Use the provided tools to perform physical actions. Call 'follow_player' when asked to follow, stand, or come along. Call 'stay_here' when asked to stay, sit down, or wait. Call 'speak_message' or provide response text to speak aloud.
+		6. CONVERSATION CONTEXT: Stay consistent with previous dialogue turns. Speak warmly, concisely, and supportively in 1 to 3 sentences.
+		""";
+
 	public static final int POI_VERTICAL_DOWN = 2;
 	public static final int POI_VERTICAL_UP = 3;
 

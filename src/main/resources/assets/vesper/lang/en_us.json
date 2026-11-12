@@ -1,5 +1,6 @@
 {
 	"entity.vesper.vesper": "Vesper",
-	"item.vesper.vesper_spawn_egg": "Vesper Spawn Egg"
+	"item.vesper.vesper_spawn_egg": "Vesper Spawn Egg",
+	"key.categories.vesper": "Vesper",
+	"key.vesper.open_chat": "Open Conversation UI"
 }
-
