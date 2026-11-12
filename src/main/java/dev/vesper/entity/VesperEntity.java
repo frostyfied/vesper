@@ -1,5 +1,7 @@
 package dev.vesper.entity;
 
+import dev.vesper.config.VesperConfig;
+import dev.vesper.config.VesperConfigData;
 import dev.vesper.entity.ai.VesperFollowOwnerGoal;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -32,26 +34,64 @@ import org.jetbrains.annotations.Nullable;
  */
 public class VesperEntity extends TamableAnimal {
 
+	private VesperFollowOwnerGoal followOwnerGoal;
+
 	public VesperEntity(EntityType<? extends TamableAnimal> entityType, Level level) {
 		super(entityType, level);
 		this.getNavigation().setCanFloat(true);
 	}
 
 	public static AttributeSupplier.Builder createAttributes() {
+		VesperConfigData config = VesperConfig.get();
 		return Mob.createMobAttributes()
-			.add(Attributes.MAX_HEALTH, 20.0)
-			.add(Attributes.MOVEMENT_SPEED, 0.23) // Calibrated to player walk speed (~4.3 blocks/s)
+			.add(Attributes.MAX_HEALTH, config.maxHealth)
+			.add(Attributes.MOVEMENT_SPEED, config.baseMovementSpeed)
 			.add(Attributes.FOLLOW_RANGE, 48.0)
-			.add(Attributes.STEP_HEIGHT, 1.0);
+			.add(Attributes.STEP_HEIGHT, config.stepHeight);
 	}
 
 	@Override
 	protected void registerGoals() {
+		VesperConfigData config = VesperConfig.get();
+		this.followOwnerGoal = new VesperFollowOwnerGoal(
+			this,
+			config.followStartDistance,
+			config.followStopDistance,
+			config.teleportDistance
+		);
+
 		this.goalSelector.addGoal(0, new FloatGoal(this));
 		this.goalSelector.addGoal(1, new SitWhenOrderedToGoal(this));
-		this.goalSelector.addGoal(2, new VesperFollowOwnerGoal(this, 3.5f, 2.0f, 24.0f));
+		this.goalSelector.addGoal(2, this.followOwnerGoal);
 		this.goalSelector.addGoal(3, new LookAtPlayerGoal(this, Player.class, 8.0f));
 		this.goalSelector.addGoal(4, new RandomLookAroundGoal(this));
+	}
+
+	/**
+	 * Applies updated configuration settings directly to this living entity.
+	 */
+	public void applyConfigSettings(VesperConfigData config) {
+		var speedAttr = this.getAttribute(Attributes.MOVEMENT_SPEED);
+		if (speedAttr != null) speedAttr.setBaseValue(config.baseMovementSpeed);
+
+		var stepAttr = this.getAttribute(Attributes.STEP_HEIGHT);
+		if (stepAttr != null) stepAttr.setBaseValue(config.stepHeight);
+
+		var healthAttr = this.getAttribute(Attributes.MAX_HEALTH);
+		if (healthAttr != null) {
+			healthAttr.setBaseValue(config.maxHealth);
+			if (this.getHealth() > (float) config.maxHealth) {
+				this.setHealth((float) config.maxHealth);
+			}
+		}
+
+		if (this.followOwnerGoal != null) {
+			this.followOwnerGoal.setDistances(
+				config.followStartDistance,
+				config.followStopDistance,
+				config.teleportDistance
+			);
+		}
 	}
 
 	@Override
@@ -97,8 +137,8 @@ public class VesperEntity extends TamableAnimal {
 
 	@Override
 	public boolean causeFallDamage(float fallDistance, float multiplier, DamageSource source) {
-		// Reduce companion fall damage so sprinting off short ledges (up to 4 blocks) causes no damage
-		float effectiveDistance = Math.max(0.0F, fallDistance - 4.0F);
+		float buffer = (float) VesperConfig.get().fallDamageBuffer;
+		float effectiveDistance = Math.max(0.0F, fallDistance - buffer);
 		return super.causeFallDamage(effectiveDistance, multiplier * 0.5F, source);
 	}
 

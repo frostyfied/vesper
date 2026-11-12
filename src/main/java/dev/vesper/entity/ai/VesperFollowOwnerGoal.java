@@ -21,9 +21,9 @@ public class VesperFollowOwnerGoal extends Goal {
 	private LivingEntity owner;
 	private final LevelReader level;
 	private final PathNavigation navigation;
-	private final float startDistance;
-	private final float stopDistance;
-	private final float teleportDistance;
+	private float startDistance;
+	private float stopDistance;
+	private float teleportDistance;
 	private int timeToRecalcPath;
 	private int failedPathTicks;
 
@@ -35,6 +35,12 @@ public class VesperFollowOwnerGoal extends Goal {
 		this.stopDistance = stopDistance;
 		this.teleportDistance = teleportDistance;
 		this.setFlags(EnumSet.of(Goal.Flag.MOVE, Goal.Flag.LOOK));
+	}
+
+	public void setDistances(float startDistance, float stopDistance, float teleportDistance) {
+		this.startDistance = startDistance;
+		this.stopDistance = stopDistance;
+		this.teleportDistance = teleportDistance;
 	}
 
 	@Override
@@ -86,19 +92,17 @@ public class VesperFollowOwnerGoal extends Goal {
 		this.vesper.getLookControl().setLookAt(this.owner, 10.0F, (float) this.vesper.getMaxHeadXRot());
 
 		double distSq = this.vesper.distanceToSqr(this.owner);
+		double sprintMult = dev.vesper.config.VesperConfig.get().sprintMultiplier;
 
-		// Match human player locomotion:
-		// Normal walk = 1.0x (matches player walk speed ~4.3 blocks/s)
-		// Sprint = 1.3x (exact vanilla player +30% sprint boost ~5.6 blocks/s)
 		double speedModifier;
 		boolean shouldSprint;
 
 		if (this.owner.isSprinting() && distSq > 9.0) { // Sprinting with owner (distance > 3 blocks)
 			shouldSprint = true;
-			speedModifier = 1.3;
-		} else if (distSq > 64.0) { // Lagging behind (> 8 blocks): sprint at normal player sprint pace to catch up
+			speedModifier = sprintMult;
+		} else if (distSq > 64.0) { // Lagging behind (> 8 blocks): sprint to catch up
 			shouldSprint = true;
-			speedModifier = 1.3;
+			speedModifier = sprintMult;
 		} else { // Normal walk alongside player
 			shouldSprint = false;
 			speedModifier = 1.0;

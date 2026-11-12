@@ -67,5 +67,19 @@ public class VesperConfig {
 			save();
 		}
 	}
+
+	public static String toJson(VesperConfigData data) {
+		return GSON.toJson(data);
+	}
+
+	public static VesperConfigData fromJson(String json) {
+		try {
+			VesperConfigData data = GSON.fromJson(json, VesperConfigData.class);
+			return data != null ? data : new VesperConfigData();
+		} catch (Exception e) {
+			Vesper.LOGGER.error("Failed to parse Vesper config JSON", e);
+			return new VesperConfigData();
+		}
+	}
 }
 
