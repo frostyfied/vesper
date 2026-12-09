@@ -53,6 +53,7 @@ public class ActionDispatcher {
 			String spokenText = null;
 			StringBuilder feedbackBuilder = new StringBuilder();
 			boolean executedAction = false;
+			String lastExecutedTool = null;
 
 			// 1. Process Tool Calls if returned by the LLM
 			if (response.message() != null && response.message().hasToolCalls()) {
@@ -68,6 +69,7 @@ public class ActionDispatcher {
 						TaskExecutionContext context = TaskExecutionContext.of(player, companion, args);
 						ToolExecutionResult result = tool.execute(context);
 						executedAction = true;
+						lastExecutedTool = toolName.toLowerCase();
 
 						if (!feedbackBuilder.isEmpty()) {
 							feedbackBuilder.append("; ");
@@ -95,13 +97,9 @@ public class ActionDispatcher {
 				);
 			}
 
-			// 3. Fallback verbal confirmation if an action occurred without explicit speech
+			// 3. Fallback dynamic verbal confirmation if an action occurred without explicit speech
 			if (spokenText == null && executedAction) {
-				if (companion != null && companion.isOrderedToSit()) {
-					spokenText = "I'll wait right here for you.";
-				} else {
-					spokenText = "Right behind you!";
-				}
+				spokenText = generateFallbackDialogue(companion, lastExecutedTool);
 				server.getPlayerList().broadcastSystemMessage(
 					Component.literal("§a[Vesper]: §f" + spokenText),
 					false
@@ -119,5 +117,65 @@ public class ActionDispatcher {
 				onComplete.accept(new DispatchResult(spokenText, feedbackBuilder.toString(), executedAction));
 			}
 		});
+	}
+
+	private static final java.util.Random RNG = new java.util.Random();
+
+	private static String generateFallbackDialogue(VesperEntity companion, @Nullable String lastTool) {
+		String chassis = companion != null ? companion.getModelType() : "astromech";
+		boolean sitting = companion != null && companion.isOrderedToSit();
+
+		if (sitting || "stay_here".equals(lastTool)) {
+			return switch (chassis) {
+				case "transformer" -> pickRandom(
+					"Anchoring defensive perimeter. Holding position here.",
+					"Sentry stance active. Standing by for orders.",
+					"Securing coordinates. Standing fast."
+				);
+				case "sprite" -> pickRandom(
+					"Curling into starlight standby right here.",
+					"Floating in place. I will watch over this spot.",
+					"Resting my orbit. Call me when you are ready."
+				);
+				default -> pickRandom(
+					"*low whistle* Powering down thrusters. I will wait right here.",
+					"*gentle chirp* Holding position. Call me when you need me.",
+					"Standing by right here for you.",
+					"I will keep watch right here."
+				);
+			};
+		}
+
+		if ("follow_player".equals(lastTool)) {
+			return switch (chassis) {
+				case "transformer" -> pickRandom(
+					"Rollermech systems engaged. Advancing on your coordinates.",
+					"Forming escort perimeter. Right with you.",
+					"Thrusters primed. Marching alongside you."
+				);
+				case "sprite" -> pickRandom(
+					"Drifting with you through the starlight.",
+					"Floating close. Lead the way!",
+					"Orbiting by your shoulder."
+				);
+				default -> pickRandom(
+					"*cheerful chirp* On my way, right beside you!",
+					"*enthusiastic whistle* Keeping pace with you!",
+					"Right with you! Let's keep exploring.",
+					"Following your lead, commander.",
+					"Matched your heading. Let's move!"
+				);
+			};
+		}
+
+		return switch (chassis) {
+			case "transformer" -> "Action completed. Standing by.";
+			case "sprite" -> "It is done. What shall we do next?";
+			default -> "*beep* Task complete, commander.";
+		};
+	}
+
+	private static String pickRandom(String... options) {
+		return options[RNG.nextInt(options.length)];
 	}
 }

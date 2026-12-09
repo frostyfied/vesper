@@ -44,3 +44,8 @@ PLANS.md
 ARCHITECTURE.md
 DECISIONS.md
 AI_INSTRUCTIONS.md
+
+# voice service environment & model weights
+voice_service/venv/
+voice_service/models/
+voice_service/__pycache__/

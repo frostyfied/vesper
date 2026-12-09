@@ -3,6 +3,8 @@ package dev.vesper.client.gui;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 import dev.vesper.ai.ollama.OllamaChatMessage;
+import dev.vesper.client.voice.VesperVoiceClient;
+import dev.vesper.client.voice.VesperVoiceRecorder;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.entity.VesperEntity;
 import dev.vesper.network.CompanionActionPayload;
@@ -44,6 +46,7 @@ public class VesperChatScreen extends Screen {
 
 	private ChatListWidget chatWidget;
 	private EditBox inputBox;
+	private Button micButton;
 	private Button sendButton;
 	private Button toggleSitButton;
 	private Button toggleModelButton;
@@ -136,18 +139,30 @@ public class VesperChatScreen extends Screen {
 		this.chatWidget.setX(left + 8);
 		this.addRenderableWidget(this.chatWidget);
 
-		// Bottom text input box
-		this.inputBox = new EditBox(this.font, left + 8, top + modalHeight - 30, modalWidth - 75, 20, Component.literal("Message"));
+		// Bottom text input box, mic button, and send button
+		int bottomY = top + modalHeight - 30;
+		int sendW = 50;
+		int micW = 42;
+		int inputW = modalWidth - 16 - sendW - micW - 8;
+
+		this.inputBox = new EditBox(this.font, left + 8, bottomY, inputW, 20, Component.literal("Message"));
 		this.inputBox.setMaxLength(512);
 		this.inputBox.setHint(Component.literal("§7Talk to " + this.companionName + "... (Press Enter to send)"));
 		this.addRenderableWidget(this.inputBox);
 		this.setInitialFocus(this.inputBox);
 
-		// Bottom Send button
+		this.micButton = Button.builder(
+			Component.literal("Mic"),
+			b -> this.toggleMic()
+		).bounds(left + 8 + inputW + 4, bottomY, micW, 20)
+		 .tooltip(Tooltip.create(Component.literal("Click to record microphone voice. Click again to transcribe and send.")))
+		 .build();
+		this.addRenderableWidget(this.micButton);
+
 		this.sendButton = Button.builder(
 			Component.literal("Send"),
 			b -> this.sendMessage()
-		).bounds(left + modalWidth - 62, top + modalHeight - 30, 54, 20)
+		).bounds(left + modalWidth - 8 - sendW, bottomY, sendW, 20)
 		 .build();
 		this.addRenderableWidget(this.sendButton);
 
@@ -279,6 +294,60 @@ public class VesperChatScreen extends Screen {
 
 	private void openSettings() {
 		this.minecraft.setScreen(new VesperSettingsScreen(this, VesperConfig.get()));
+	}
+
+	private void toggleMic() {
+		VesperVoiceRecorder recorder = VesperVoiceRecorder.getInstance();
+		if (!recorder.isRecording()) {
+			boolean started = recorder.startRecording();
+			if (started) {
+				if (this.micButton != null) this.micButton.setMessage(Component.literal("§cRec"));
+				if (this.inputBox != null) this.inputBox.setHint(Component.literal("§cListening... Click [Rec] to transcribe"));
+			}
+		} else {
+			byte[] wav = recorder.stopRecording();
+			if (this.micButton != null) this.micButton.setMessage(Component.literal("..."));
+			if (this.inputBox != null) this.inputBox.setHint(Component.literal("§eTranscribing speech..."));
+
+			if (wav != null && wav.length > 44) {
+				String url = VesperConfig.get().voiceServiceUrl;
+				VesperVoiceClient.getInstance().transcribeAudio(url, wav).thenAccept(text -> {
+					if (this.minecraft != null) {
+						this.minecraft.execute(() -> {
+							if (this.micButton != null) this.micButton.setMessage(Component.literal("Mic"));
+							if (this.inputBox != null) {
+								this.inputBox.setHint(Component.literal("§7Talk to " + this.companionName + "... (Press Enter to send)"));
+								if (text != null && !text.isBlank()) {
+									this.inputBox.setValue(text);
+									this.sendMessage();
+								}
+							}
+						});
+					}
+				}).exceptionally(ex -> {
+					if (this.minecraft != null) {
+						this.minecraft.execute(() -> {
+							if (this.micButton != null) this.micButton.setMessage(Component.literal("Mic"));
+							if (this.inputBox != null) {
+								this.inputBox.setHint(Component.literal("§cSTT failed: " + ex.getMessage()));
+							}
+						});
+					}
+					return null;
+				});
+			} else {
+				if (this.micButton != null) this.micButton.setMessage(Component.literal("Mic"));
+				if (this.inputBox != null) this.inputBox.setHint(Component.literal("§7Talk to " + this.companionName + "... (Press Enter to send)"));
+			}
+		}
+	}
+
+	@Override
+	public void onClose() {
+		if (VesperVoiceRecorder.getInstance().isRecording()) {
+			VesperVoiceRecorder.getInstance().stopRecording();
+		}
+		super.onClose();
 	}
 
 	@Override

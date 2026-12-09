@@ -31,7 +31,14 @@ public class VesperConfigData {
 	public float fallDamageBuffer = 4.0f;
 
 	// Appearance & Model Selection
-	public String companionModel = "astromech"; // "astromech" or "transformer"
+	public String companionModel = "astromech"; // "astromech", "transformer", or "sprite"
+
+	// Local Voice Pipeline (STT & TTS)
+	public boolean enableVoice = true;
+	public String voiceServiceUrl = "http://localhost:5050";
+	public String ttsVoice = "am_michael";
+	public double ttsSpeed = 1.0;
+	public boolean enablePositionalAudio = true;
 
 	// World Perception
 	public double entityScanRadius = 16.0;

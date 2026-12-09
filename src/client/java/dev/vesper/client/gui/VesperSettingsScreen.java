@@ -2,6 +2,8 @@ package dev.vesper.client.gui;
 
 import dev.vesper.ai.ollama.OllamaClient;
 import dev.vesper.ai.ollama.OllamaModelList;
+import dev.vesper.client.voice.VesperVoiceClient;
+import dev.vesper.client.voice.VesperVoicePlayer;
 import dev.vesper.config.VesperConfig;
 import dev.vesper.config.VesperConfigData;
 import dev.vesper.network.UpdateConfigPayload;
@@ -27,6 +29,7 @@ public class VesperSettingsScreen extends Screen {
 	public enum Tab {
 		CHAT("Chat"),
 		AI("AI Engine"),
+		VOICE("Voice"),
 		LOCOMOTION("Locomotion"),
 		PERCEPTION("Perception"),
 		APPEARANCE("Appearance");
@@ -36,6 +39,10 @@ public class VesperSettingsScreen extends Screen {
 			this.title = title;
 		}
 	}
+
+	private static final String[] AVAILABLE_VOICES = {
+		"am_michael", "af_heart", "am_adam", "af_bella", "bm_george", "bf_alice", "af_sarah", "ryan"
+	};
 
 	private final Screen parent;
 	private final VesperConfigData config;
@@ -59,6 +66,14 @@ public class VesperSettingsScreen extends Screen {
 	private EditBox timeoutBox;
 	private List<String> detectedModels = new ArrayList<>();
 	private int detectedModelIndex = 0;
+
+	// Voice Tab Widgets
+	private Button enableVoiceBtn;
+	private EditBox voiceServiceUrlBox;
+	private Button ttsVoiceBtn;
+	private Button ttsSpeedBtn;
+	private Button positionalAudioBtn;
+	private Button testVoiceBtn;
 
 	// Locomotion Tab Widgets
 	private EditBox walkSpeedBox;
@@ -88,8 +103,8 @@ public class VesperSettingsScreen extends Screen {
 	@Override
 	protected void init() {
 		// 1. Top Navigation Bar (Tabs)
-		int tabWidth = 80;
-		int tabSpacing = 5;
+		int tabWidth = 66;
+		int tabSpacing = 4;
 		Tab[] tabs = Tab.values();
 		int totalTabsWidth = tabs.length * tabWidth + (tabs.length - 1) * tabSpacing;
 		int startX = (this.width - totalTabsWidth) / 2;
@@ -240,6 +255,107 @@ public class VesperSettingsScreen extends Screen {
 				this.timeoutBox.setValue(String.valueOf(this.config.requestTimeoutSeconds));
 				this.timeoutBox.setTooltip(Tooltip.create(Component.literal("Maximum waiting time in seconds before an unanswered Ollama request aborts gracefully.")));
 				this.addTabWidget(this.timeoutBox);
+			}
+
+			case VOICE -> {
+				int widgetX = centerX - 40;
+				int widgetW = 220;
+				int y = 56;
+
+				// Row 1: Enable Voice Master Toggle
+				this.enableVoiceBtn = Button.builder(
+					Component.literal(this.config.enableVoice ? "§aEnabled" : "§cDisabled"),
+					b -> {
+						this.config.enableVoice = !this.config.enableVoice;
+						b.setMessage(Component.literal(this.config.enableVoice ? "§aEnabled" : "§cDisabled"));
+					}
+				)
+				.bounds(widgetX, y, widgetW, 20)
+				.tooltip(Tooltip.create(Component.literal("Master toggle for Push-to-Talk speech recognition and companion TTS voice playback.")))
+				.build();
+				this.addTabWidget(this.enableVoiceBtn);
+
+				// Row 2: Voice Service URL
+				y += 28;
+				this.voiceServiceUrlBox = new EditBox(this.font, widgetX, y, widgetW, 20, Component.literal("Voice Service URL"));
+				this.voiceServiceUrlBox.setMaxLength(256);
+				this.voiceServiceUrlBox.setValue(this.config.voiceServiceUrl);
+				this.voiceServiceUrlBox.setTooltip(Tooltip.create(Component.literal("Local FastAPI Voice Microservice endpoint (default: http://localhost:5050).")));
+				this.addTabWidget(this.voiceServiceUrlBox);
+
+				// Row 3: TTS Voice Selector
+				y += 28;
+				this.ttsVoiceBtn = Button.builder(
+					Component.literal(getVoiceDisplayName(this.config.ttsVoice)),
+					b -> {
+						this.config.ttsVoice = getNextVoice(this.config.ttsVoice);
+						b.setMessage(Component.literal(getVoiceDisplayName(this.config.ttsVoice)));
+					}
+				)
+				.bounds(widgetX, y, widgetW, 20)
+				.tooltip(Tooltip.create(Component.literal("Click to cycle companion neural speech voices (Kokoro-82M).")))
+				.build();
+				this.addTabWidget(this.ttsVoiceBtn);
+
+				// Row 4: Speech Speed
+				y += 28;
+				this.ttsSpeedBtn = Button.builder(
+					Component.literal(String.format("%.2fx Speed", this.config.ttsSpeed)),
+					b -> {
+						double speed = this.config.ttsSpeed;
+						if (speed < 0.95) speed = 1.0;
+						else if (speed < 1.1) speed = 1.2;
+						else if (speed < 1.25) speed = 1.35;
+						else speed = 0.85;
+						this.config.ttsSpeed = speed;
+						b.setMessage(Component.literal(String.format("%.2fx Speed", speed)));
+					}
+				)
+				.bounds(widgetX, y, widgetW, 20)
+				.tooltip(Tooltip.create(Component.literal("Adjust companion speech delivery rate.")))
+				.build();
+				this.addTabWidget(this.ttsSpeedBtn);
+
+				// Row 5: 3D Positional Audio Toggle and Test Voice Button
+				y += 28;
+				this.positionalAudioBtn = Button.builder(
+					Component.literal(this.config.enablePositionalAudio ? "§a3D Spatial Pan" : "§7Standard Stereo"),
+					b -> {
+						this.config.enablePositionalAudio = !this.config.enablePositionalAudio;
+						b.setMessage(Component.literal(this.config.enablePositionalAudio ? "§a3D Spatial Pan" : "§7Standard Stereo"));
+					}
+				)
+				.bounds(widgetX, y, widgetW - 90, 20)
+				.tooltip(Tooltip.create(Component.literal("Enables real-time 3D stereo panning and quadratic distance attenuation based on companion location.")))
+				.build();
+				this.addTabWidget(this.positionalAudioBtn);
+
+				this.testVoiceBtn = Button.builder(
+					Component.literal("Test Voice"),
+					b -> {
+						b.setMessage(Component.literal("..."));
+						VesperVoiceClient.getInstance().synthesizeSpeech(
+							this.config.voiceServiceUrl,
+							"Vesper voice system operational and ready.",
+							this.config.ttsVoice,
+							this.config.ttsSpeed
+						).thenAccept(wav -> {
+							VesperVoicePlayer.getInstance().play(wav, null, false);
+							if (this.minecraft != null) {
+								this.minecraft.execute(() -> b.setMessage(Component.literal("Test Voice")));
+							}
+						}).exceptionally(ex -> {
+							if (this.minecraft != null) {
+								this.minecraft.execute(() -> b.setMessage(Component.literal("Err")));
+							}
+							return null;
+						});
+					}
+				)
+				.bounds(widgetX + widgetW - 85, y, 85, 20)
+				.tooltip(Tooltip.create(Component.literal("Test speech synthesis with current voice settings.")))
+				.build();
+				this.addTabWidget(this.testVoiceBtn);
 			}
 
 			case LOCOMOTION -> {
@@ -404,6 +520,9 @@ public class VesperSettingsScreen extends Screen {
 					if (this.maxTokensBox != null) this.config.maxTokens = Integer.parseInt(this.maxTokensBox.getValue().trim());
 					if (this.timeoutBox != null) this.config.requestTimeoutSeconds = Integer.parseInt(this.timeoutBox.getValue().trim());
 				}
+				case VOICE -> {
+					if (this.voiceServiceUrlBox != null) this.config.voiceServiceUrl = this.voiceServiceUrlBox.getValue().trim();
+				}
 				case LOCOMOTION -> {
 					if (this.walkSpeedBox != null) this.config.baseMovementSpeed = Double.parseDouble(this.walkSpeedBox.getValue().trim());
 					if (this.sprintMultBox != null) this.config.sprintMultiplier = Double.parseDouble(this.sprintMultBox.getValue().trim());
@@ -459,6 +578,11 @@ public class VesperSettingsScreen extends Screen {
 		this.config.poiScanRadius = def.poiScanRadius;
 		this.config.maxPoisReported = def.maxPoisReported;
 		this.config.companionModel = def.companionModel;
+		this.config.enableVoice = def.enableVoice;
+		this.config.voiceServiceUrl = def.voiceServiceUrl;
+		this.config.ttsVoice = def.ttsVoice;
+		this.config.ttsSpeed = def.ttsSpeed;
+		this.config.enablePositionalAudio = def.enablePositionalAudio;
 
 		this.rebuildWidgets();
 	}
@@ -511,6 +635,19 @@ public class VesperSettingsScreen extends Screen {
 				graphics.drawString(this.font, "Max Output Tokens", labelX, y, 0xFFFFFF);
 				y += 28;
 				graphics.drawString(this.font, "Request Timeout (s)", labelX, y, 0xFFFFFF);
+			}
+			case VOICE -> {
+				int labelX = centerX - 180;
+				int y = 62;
+				graphics.drawString(this.font, "Voice Pipeline (STT/TTS)", labelX, y, 0xFFFFFF);
+				y += 28;
+				graphics.drawString(this.font, "Voice Service URL", labelX, y, 0xFFFFFF);
+				y += 28;
+				graphics.drawString(this.font, "Companion TTS Voice", labelX, y, 0xFFFFFF);
+				y += 28;
+				graphics.drawString(this.font, "Speech Delivery Speed", labelX, y, 0xFFFFFF);
+				y += 28;
+				graphics.drawString(this.font, "3D Positional Audio", labelX, y, 0xFFFFFF);
 			}
 			case LOCOMOTION -> {
 				int col1LabelX = centerX - 195;
@@ -578,6 +715,30 @@ public class VesperSettingsScreen extends Screen {
 			return "Model: Celestial Sprite";
 		}
 		return "Model: Astromech Droid";
+	}
+
+	private static String getNextVoice(String current) {
+		for (int i = 0; i < AVAILABLE_VOICES.length; i++) {
+			if (AVAILABLE_VOICES[i].equalsIgnoreCase(current)) {
+				return AVAILABLE_VOICES[(i + 1) % AVAILABLE_VOICES.length];
+			}
+		}
+		return AVAILABLE_VOICES[0];
+	}
+
+	private static String getVoiceDisplayName(String voice) {
+		if (voice == null) return "Voice: Michael (Kokoro M)";
+		return switch (voice.toLowerCase()) {
+			case "am_michael" -> "Voice: Michael (Kokoro M)";
+			case "af_heart" -> "Voice: Heart (Kokoro F)";
+			case "am_adam" -> "Voice: Adam (Kokoro Deep M)";
+			case "af_bella" -> "Voice: Bella (Kokoro Clear F)";
+			case "bm_george" -> "Voice: George (Kokoro British M)";
+			case "bf_alice" -> "Voice: Alice (Kokoro British F)";
+			case "af_sarah" -> "Voice: Sarah (Kokoro Soft F)";
+			case "ryan", "default", "verity", "piper" -> "Voice: Ryan (Piper Verity M)";
+			default -> "Voice: " + voice;
+		};
 	}
 }
 
